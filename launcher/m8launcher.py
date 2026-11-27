@@ -501,8 +501,9 @@ def main():
         for side, bx, sym in ((-1, ox - nudge[-1], "◀"), (1, ox + btn + slot + nudge[1], "▶")):
             shapes.draw(bx, by, btn, btn, btn / 2, ARROW_BG, arrow_a)
             small.draw(sym, bx + btn / 2 + side * btn * 0.04, by + (btn - small.h) / 2, TEXT, arrow_a, align="center")
-        txt.draw(MODE_NAME[MODES[sel]], ox + btn + slot / 2 + opt_x, ty, GREEN if current else TEXT, opt_a,
-                 align="center")
+        # running mode: green when it works (Off, or a USB device is connected), amber when on but nothing is connected
+        opt_col = (GREEN if mode == "off" or phc == GREEN else AMBER) if current else TEXT
+        txt.draw(MODE_NAME[MODES[sel]], ox + btn + slot / 2 + opt_x, ty, opt_col, opt_a, align="center")
         if not current and not worker.busy:
             small.draw("press A to apply", W - pad, ty + (txt.h - small.h) / 2, AMBER, opt_a, align="right")
         txt.draw("Start M8", pad, ty + row_h, TEXT, disabled)
