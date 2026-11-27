@@ -233,20 +233,33 @@ if [ -n "$GSRC" ]; then
     elif [ "$ITU" = m8 ] && [ -n "$LBMOD" ] && pa list short modules | awk -F'\t' -v i="$LBMOD" '$1==i && $2=="module-loopback"{f=1} END{exit !f}'; then
         wlog "an M8 loopback (module $LBMOD) already feeds the M8 sink: not adding a second one."
     else
-        # ONLY the gadget source goes to the M8 sink. The Brick mic and every other source are left alone.
-        # The feed runs only while a phone is attached (UDC "configured"): a loopback from the gadget with no host
-        # behind it was seen to silence all M8 audio. A background watcher starts/stops it as the phone comes and goes.
+        # ONLY the gadget goes to the M8 sink. The Brick mic and every other source are left alone.
+        # The gadget is NOT linked into the PipeWire graph: a host that is attached but silent (a laptop used as a
+        # charger) gives the gadget no clock, and as a graph node it stalled the M8 sink and everything on it
+        # (Bluetooth too). Instead a plain pipe reads the gadget PCM and plays into the M8 sink as an ordinary
+        # stream; if the host sends nothing, only this stream starves. pw-loopback is the fallback without pacat.
+        # The feed runs while a host is attached (UDC "configured"), started/stopped by this watcher.
+        RATE=$(sed -n 's/^rate=//p' "$TOOLS/usb-audio/settings.txt" 2>/dev/null | head -n1 | tr -cd '0-9'); RATE=${RATE:-48000}
+        FEEDTAG="m8-usb-feed"
+        feed_stop() { pkill -f "client-name=$FEEDTAG" 2>/dev/null; pkill -f "arecord -q -D hw:CARD=UAC2Gadget" 2>/dev/null; }
         (
             fp=""
-            trap '[ -n "$fp" ] && kill "$fp" 2>/dev/null; exit 0' TERM INT EXIT
+            trap 'feed_stop; [ -n "$fp" ] && kill "$fp" 2>/dev/null; exit 0' TERM INT EXIT
             while kill -0 "$M8CPID" 2>/dev/null; do
                 st=$(cat "$R"/sys/class/udc/*/state 2>/dev/null | head -n1)
                 if [ "$st" = configured ] && { [ -z "$fp" ] || ! kill -0 "$fp" 2>/dev/null; }; then
-                    pw-loopback -C "$GSRC" -P "$MS" & fp=$!
-                    wlog "phone attached: feed started (pw-loopback pid $fp : $GSRC -> $MS)"
+                    if command -v pacat >/dev/null 2>&1; then
+                        ( arecord -q -D hw:CARD=UAC2Gadget,DEV=0 -f S16_LE -r "$RATE" -c 2 -t raw 2>/dev/null \
+                          | pacat -s "$PULSE" --playback --raw --device="$MS" --format=s16le --rate="$RATE" \
+                                  --channels=2 --latency-msec=60 --client-name="$FEEDTAG" ) & fp=$!
+                        wlog "USB host attached: feed started (arecord | pacat, pid $fp, ${RATE} Hz -> $MS)"
+                    else
+                        pw-loopback -C "$GSRC" -P "$MS" & fp=$!
+                        wlog "USB host attached: feed started (no pacat: pw-loopback pid $fp, can stall if the host is silent)"
+                    fi
                 elif [ "$st" != configured ] && [ -n "$fp" ]; then
-                    kill "$fp" 2>/dev/null; fp=""
-                    wlog "phone detached (USB state '$st'): feed stopped"
+                    feed_stop; kill "$fp" 2>/dev/null; fp=""
+                    wlog "USB host detached (USB state '$st'): feed stopped"
                 fi
                 sleep 2
             done
