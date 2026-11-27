@@ -89,12 +89,15 @@ def m8_status():
 def phone_status(mode):
     if mode == "off":
         return DIM, "off"
+    # The UDC state stays "configured" after unplugging on this kernel; port power (VBUS from the host) does not.
+    if not usb_plugged():
+        return AMBER, "not connected"
     states = [read(p) for p in glob.glob(R + "/sys/class/udc/*/state")]
     st = next((s for s in states if s), "unknown")
     if st == "configured":
         return GREEN, "connected"
     if st == "not attached":
-        return AMBER, "not connected"
+        return AMBER, "power only (charger?)"
     return AMBER, "USB link: %s" % st
 
 

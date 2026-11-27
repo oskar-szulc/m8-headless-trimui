@@ -247,6 +247,8 @@ if [ -n "$GSRC" ]; then
             trap 'feed_stop; [ -n "$fp" ] && kill "$fp" 2>/dev/null; exit 0' TERM INT EXIT
             while kill -0 "$M8CPID" 2>/dev/null; do
                 st=$(cat "$R"/sys/class/udc/*/state 2>/dev/null | head -n1)
+                # the UDC state stays "configured" after unplugging; no port power (VBUS) = no host
+                grep -qx 1 "$R"/sys/class/power_supply/*usb*/online 2>/dev/null || st="no port power"
                 if [ "$st" = configured ] && { [ -z "$fp" ] || ! kill -0 "$fp" 2>/dev/null; }; then
                     if command -v pacat >/dev/null 2>&1; then
                         ( arecord -q -D hw:CARD=UAC2Gadget,DEV=0 -f S16_LE -r "$RATE" -c 2 -t raw 2>/dev/null \
