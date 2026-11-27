@@ -36,6 +36,18 @@ USB audio input at 100%). On the headless M8, the sampler handles it like this:
 
 Also turn the phone's volume up: the phone sets the level it sends.
 
+## Sampling Bluetooth audio from a phone
+
+1. Pair once: run **Tools → BT Pair Phone** (90 s window, the Brick shows up as `sun50iw10` / `M8-Brick`), then
+   pick it on the phone. The phone is trusted and reconnects later by itself.
+2. On the phone, pick the Brick as the audio output (iPhone: Control Center → audio output).
+3. Start the M8 from the launcher and play on the phone. While m8c runs, the wrapper moves every Bluetooth phone
+   stream (`bluez_input.*`) onto the M8's USB input; the phone opens a new stream on each play/resume, so it checks
+   every 2 s. Sample it with **SRC: LINE IN**, like USB.
+4. When m8c exits, the stream goes back to the Brick speaker.
+
+`Tools → BT Audio Status` writes a read-only report to `roms/tools/bt-audio-log.txt`.
+
 ## Deploy
 
 Mount the Brick's SMB share at `/Volumes/share` (Finder: `smb://<brick-ip>/share`, as guest), then:
