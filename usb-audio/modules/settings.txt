@@ -1,0 +1,18 @@
+# Brick USB audio settings.
+# rate: 48000 (default), 96000 or 44100 (nothing else is accepted).
+# bits: 16 (default). 24 and 32 are accepted but untested (bead root-7ytoh.7) and log a warning.
+# debug: 0 (default) = ON finishes in about 10 s. 1 = ON also records 40 s of diagnostics plus an evidence block (about 95 s).
+rate=48000
+bits=16
+debug=0
+# gain: percent applied to the gadget sink for USB Audio ON (Brick -> phone). 100 (default) .. 150; outside is clamped. Raise it if the recording is still quiet.
+gain=100
+# in_target: USB Audio IN only. Leave it at apps. (m8 and speaker still exist in the code but are not supported or tested from round 14 on.)
+#   apps    = nothing is played by the Brick. ChooChooTracker and the M8 app can use the phone directly. For the M8, start "M8 + Phone Audio" from the Ports menu after USB Audio IN ON.
+in_target=apps
+# in_sync: USB Audio IN only. adaptive (default) = usb_f_uac2_capture.ko (adaptive OUT endpoint). async = usb_f_uac2_capture_async.ko (stock async endpoint). Anything else = adaptive.
+in_sync=adaptive
+# in_default_source: USB Audio IN only. 0 (default) = leave the Brick's default audio input alone. 1 = make the phone the default input while IN is on (IN OFF puts the old one back). Only needed for apps that record from "default" instead of letting you pick a device.
+in_default_source=0
+# in_card_name: leave at uac2. (usbaudio was a round 11 test; its driver file is no longer shipped.)
+in_card_name=uac2
