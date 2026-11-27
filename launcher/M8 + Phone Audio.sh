@@ -209,19 +209,31 @@ done
 # Bluetooth phone audio (bluez_input.* stream, e.g. an iPhone using the Brick as its speaker) is MOVED onto the M8's
 # USB input while m8c runs, so it can be sampled (SRC: LINE IN) and isn't also heard straight from the speaker.
 # Polled every 2 s, so a phone that starts playing later is picked up too. Moved back to the default sink on exit.
-bt_inputs() { pa list sink-inputs | awk '/^Sink Input #/ {id = substr($3, 2)} /node\.name = "bluez_input\./ {print id}'; }
+# bt_inputs: "id sink corked" for each bluez_input stream (the phone's Bluetooth audio)
+bt_inputs() { pa list sink-inputs | awk '
+    /^Sink Input #/ { if (bt) print id, sk, co; id = substr($3, 2); sk = ""; co = ""; bt = 0 }
+    /^[[:space:]]*Sink:/ { sk = $2 } /^[[:space:]]*Corked:/ { co = $2 }
+    /node\.name = "bluez_input\./ { bt = 1 }
+    END { if (bt) print id, sk, co }'; }
 if [ -n "$MS" ]; then
     # The M8 sink is the M8's USB audio input; PipeWire had it at 15%, which made fed audio near-silent.
     pa set-sink-volume "$MS" 100% >/dev/null; pa set-sink-mute "$MS" 0 >/dev/null
     wlog "M8 USB input (sink $MS) set to 100%, unmuted"
+    MSIDX=$(pa list short sinks | awk -F'\t' -v n="$MS" '$2 == n {print $1; exit}')
     (
-        moved=""
+        moved=""; last=""
         trap 'for i in $moved; do pa move-sink-input "$i" @DEFAULT_SINK@ >/dev/null; done; exit 0' TERM INT EXIT
         while kill -0 "$M8CPID" 2>/dev/null; do
-            for i in $(bt_inputs); do
-                case " $moved " in *" $i "*) continue ;; esac
-                pa move-sink-input "$i" "$MS" >/dev/null && moved="$moved $i" && wlog "bluetooth audio (sink-input $i) -> M8"
+            now=$(bt_inputs)
+            # log only changes: which sink each phone stream is on, and whether it is paused (corked)
+            [ "$now" != "$last" ] && wlog "bluetooth streams (id sink corked; M8 sink is $MSIDX): ${now:-none}"
+            last="$now"
+            printf '%s\n' "$now" | while read -r i sk co; do
+                [ -n "$i" ] && [ "$sk" != "$MSIDX" ] || continue
+                out=$(pa move-sink-input "$i" "$MS")
+                wlog "bluetooth audio (sink-input $i, was on sink $sk) -> M8: ${out:-ok}"
             done
+            case "$now" in *[0-9]*) moved=$(printf '%s\n' "$now" | awk '{print $1}' | tr '\n' ' ') ;; esac
             sleep 2
         done
     ) </dev/null >/dev/null 2>&1 &
