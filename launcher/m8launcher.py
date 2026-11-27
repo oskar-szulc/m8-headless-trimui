@@ -67,6 +67,13 @@ def active_mode():
     return "off"
 
 
+def usb_plugged():
+    """True when something powers the Brick's USB-C port (a phone or a charger: VBUS present).
+    The gadget's own state can't tell before USB audio is on, so this is the best check at start.
+    No readable power supply = False, so the launcher never restores a mode blindly."""
+    return any(read(p) == "1" for p in glob.glob(R + "/sys/class/power_supply/*usb*/online"))
+
+
 def m8_status():
     audio = any("M8" in line for line in read(R + "/proc/asound/cards").splitlines())
     serial = bool(glob.glob(R + "/dev/ttyACM*"))
@@ -347,7 +354,7 @@ def main():
     last = read(LAST_MODE)
     if last in ("in", "out"):
         sel = MODES.index(last)
-        if last != mode:
+        if last != mode and usb_plugged():  # only when something is in the USB-C port; else it waits for A
             worker.apply(last)
     row = 1  # start on "Start M8"
 

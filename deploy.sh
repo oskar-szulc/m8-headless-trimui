@@ -24,7 +24,7 @@ put "launcher/m8c/m8c.aarch64"     "$ROMS/ports/m8launcher/m8c/m8c.aarch64"
 # m8c's config is only installed when missing, so button changes made on the Brick are kept.
 CFG="$ROMS/ports/m8launcher/m8c/conf/m8c/config.ini"
 [ -e "$CFG" ] || put "launcher/m8c/conf/m8c/config.ini" "$CFG"
-for f in usb-audio/*.sh; do put "$f" "$ROMS/tools/$(basename "$f")"; done
+for f in usb-audio/*.sh bluetooth/*.sh; do put "$f" "$ROMS/tools/$(basename "$f")"; done
 for f in usb-audio/modules/*; do put "$f" "$ROMS/tools/usb-audio/$(basename "$f")"; done
 if [ "$BIN_CHANGED" = 1 ]; then
     echo "A binary changed: remount the share before you use it on the Brick, or it fails with 'Text file busy':"

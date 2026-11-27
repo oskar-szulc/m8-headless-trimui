@@ -211,12 +211,28 @@ if [ -n "$GSRC" ]; then
     elif [ "$ITU" = m8 ] && [ -n "$LBMOD" ] && pa list short modules | awk -F'\t' -v i="$LBMOD" '$1==i && $2=="module-loopback"{f=1} END{exit !f}'; then
         wlog "an M8 loopback (module $LBMOD) already feeds the M8 sink: not adding a second one."
     else
-        # ONLY the gadget source goes to the M8 sink. The Brick mic and every other source are left alone.
-        pw-loopback -C "$GSRC" -P "$MS" &
-        LBPIDS="$LBPIDS $!"; wlog "phone feed started: pw-loopback pid $! : $GSRC -> $MS"
         # The M8 sink is the M8's USB audio input; PipeWire had it at 15%, which made the phone feed near-silent.
         pa set-sink-volume "$MS" 100% >/dev/null; pa set-sink-mute "$MS" 0 >/dev/null
         wlog "M8 USB input (sink $MS) set to 100%, unmuted"
+        # ONLY the gadget source goes to the M8 sink. The Brick mic and every other source are left alone.
+        # The feed runs only while a phone is attached (UDC "configured"): a loopback from the gadget with no host
+        # behind it was seen to silence all M8 audio. A background watcher starts/stops it as the phone comes and goes.
+        (
+            fp=""
+            trap '[ -n "$fp" ] && kill "$fp" 2>/dev/null; exit 0' TERM INT EXIT
+            while kill -0 "$M8CPID" 2>/dev/null; do
+                st=$(cat "$R"/sys/class/udc/*/state 2>/dev/null | head -n1)
+                if [ "$st" = configured ] && { [ -z "$fp" ] || ! kill -0 "$fp" 2>/dev/null; }; then
+                    pw-loopback -C "$GSRC" -P "$MS" & fp=$!
+                    wlog "phone attached: feed started (pw-loopback pid $fp : $GSRC -> $MS)"
+                elif [ "$st" != configured ] && [ -n "$fp" ]; then
+                    kill "$fp" 2>/dev/null; fp=""
+                    wlog "phone detached (USB state '$st'): feed stopped"
+                fi
+                sleep 2
+            done
+        ) </dev/null >/dev/null 2>&1 &
+        LBPIDS="$LBPIDS $!"; wlog "phone feed watcher started (pid $!): feeds the M8 only while a phone is attached"
     fi
     wlog "sources now: $(pa list short sources | awk -F'\t' '{print $2}' | tr '\n' ' ' | head -c 600)"
 fi
