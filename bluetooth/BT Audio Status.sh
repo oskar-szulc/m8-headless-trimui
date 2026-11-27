@@ -34,6 +34,16 @@ $T pactl -s "$PULSE" list short sources
 $T pactl -s "$PULSE" list short sinks
 $T pactl -s "$PULSE" list cards | grep -iE '^Card|Name: bluez|Active Profile|a2dp|hfp|hsp|headset|sink|source' | head -n 60
 
+sec "bluetooth card in full (profiles, ports)"
+$T pactl -s "$PULSE" list cards | awk '/^Card #/{p=0} /Name: bluez_card/{p=1} p' | head -n 80
+
+sec "bluetooth transports and endpoints (an A2DP transport = audio is flowing)"
+$T bluetoothctl transport.list 2>&1 | head -n 20
+$T bluetoothctl endpoint.list 2>&1 | head -n 20
+
+sec "wpctl status"
+$T wpctl status 2>&1 | head -n 80
+
 sec "wireplumber bluetooth roles (a2dp_sink = the Brick can RECEIVE audio)"
 grep -rhiE 'roles|a2dp|hfp_ag|hsp_ag|bap' /usr/share/wireplumber/bluetooth.lua.d /usr/share/wireplumber/wireplumber.conf.d \
     /usr/share/wireplumber/wireplumber.conf /etc/wireplumber 2>/dev/null | grep -v '^\s*--\s*$' | head -n 40

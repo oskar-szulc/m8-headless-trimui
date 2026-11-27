@@ -206,14 +206,33 @@ while [ $i -lt "$M8WAIT" ] && kill -0 "$M8CPID" 2>/dev/null; do
     fi
     sleep 1; i=$((i + 1))
 done
+# Bluetooth phone audio (bluez_input.* stream, e.g. an iPhone using the Brick as its speaker) is MOVED onto the M8's
+# USB input while m8c runs, so it can be sampled (SRC: LINE IN) and isn't also heard straight from the speaker.
+# Polled every 2 s, so a phone that starts playing later is picked up too. Moved back to the default sink on exit.
+bt_inputs() { pa list sink-inputs | awk '/^Sink Input #/ {id = substr($3, 2)} /node\.name = "bluez_input\./ {print id}'; }
+if [ -n "$MS" ]; then
+    # The M8 sink is the M8's USB audio input; PipeWire had it at 15%, which made fed audio near-silent.
+    pa set-sink-volume "$MS" 100% >/dev/null; pa set-sink-mute "$MS" 0 >/dev/null
+    wlog "M8 USB input (sink $MS) set to 100%, unmuted"
+    (
+        moved=""
+        trap 'for i in $moved; do pa move-sink-input "$i" @DEFAULT_SINK@ >/dev/null; done; exit 0' TERM INT EXIT
+        while kill -0 "$M8CPID" 2>/dev/null; do
+            for i in $(bt_inputs); do
+                case " $moved " in *" $i "*) continue ;; esac
+                pa move-sink-input "$i" "$MS" >/dev/null && moved="$moved $i" && wlog "bluetooth audio (sink-input $i) -> M8"
+            done
+            sleep 2
+        done
+    ) </dev/null >/dev/null 2>&1 &
+    LBPIDS="$LBPIDS $!"; wlog "bluetooth watcher started (pid $!)"
+fi
+
 if [ -n "$GSRC" ]; then
     if [ -z "$MS" ]; then wlog "M8 USB sink did not appear within ${M8WAIT}s: no phone feed (m8c keeps running)"
     elif [ "$ITU" = m8 ] && [ -n "$LBMOD" ] && pa list short modules | awk -F'\t' -v i="$LBMOD" '$1==i && $2=="module-loopback"{f=1} END{exit !f}'; then
         wlog "an M8 loopback (module $LBMOD) already feeds the M8 sink: not adding a second one."
     else
-        # The M8 sink is the M8's USB audio input; PipeWire had it at 15%, which made the phone feed near-silent.
-        pa set-sink-volume "$MS" 100% >/dev/null; pa set-sink-mute "$MS" 0 >/dev/null
-        wlog "M8 USB input (sink $MS) set to 100%, unmuted"
         # ONLY the gadget source goes to the M8 sink. The Brick mic and every other source are left alone.
         # The feed runs only while a phone is attached (UDC "configured"): a loopback from the gadget with no host
         # behind it was seen to silence all M8 audio. A background watcher starts/stops it as the phone comes and goes.
