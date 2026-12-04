@@ -1,69 +1,190 @@
 # m8-headless-trimui
 
-M8 headless on a TrimUI Brick running Knulli: a launcher app (live M8/USB status, USB audio mode, start m8c)
-and the USB audio gadget tools it drives.
+Run **Dirtywave M8 Headless** (`m8c`) on a **TrimUI Brick** running **Knulli**, with a dedicated launcher UI and **phone / computer audio sampling and recording** over **USB-C** and **Bluetooth**.
 
-## Layout
+## Features
 
-| Repo | On the Brick (`/userdata/roms/...`) |
+- **M8 Launcher UI (`Ports → M8 Launcher`)**: Shows live connection status for the M8 (Teensy) and the Brick's USB-C port, switches USB audio modes in the background without freezing the screen, remembers your last USB audio mode across reboots, and returns to the launcher when you exit `m8c`.
+- **Bundled `m8c`**: Ships with the `aarch64` build of [`m8c`](https://github.com/laamaa/m8c) and a ready-to-use TrimUI Brick controller config — no need to install the separate PortMaster `m8c` port.
+- **USB-C Audio Sampling (`USB → M8`)**: Turns the Brick's bottom USB-C port into a class-compliant USB audio interface (UAC2 gadget) so you can sample straight from a phone, tablet, or laptop into the M8. Audio is piped safely (`arecord | pacat`) only while a host is attached, so silent or unplugged hosts never stall M8 audio.
+- **USB-C Audio Output (`M8 → USB`)**: Sends M8 audio out the Brick's bottom USB-C port to record on a phone or computer while keeping the Brick speaker playing.
+- **Bluetooth Phone Sampling**: Pair a phone once (`Tools → BT Pair Phone`) and stream wireless audio straight into the M8 whenever `m8c` is running; audio automatically returns to the Brick speaker when you exit.
+- **Automatic MIDI Routing**: Connects any attached ALSA MIDI devices bidirectionally to the M8 when `m8c` starts.
+
+## Requirements
+
+- **TrimUI Brick** running **Knulli** (Linux kernel `4.9.191`).
+  > **Kernel note:** The bundled UAC2 kernel modules (`usb_f_uac2*.ko`) are compiled for kernel `4.9.191`. If your Knulli build uses a different kernel, `m8c` and **Bluetooth sampling** still work, while the USB-C audio gadget tools will refuse to load the mismatched modules.
+- **PortMaster** installed on Knulli (provides `pysdl2`, controller mappings, and `DejaVuSans.ttf`).
+- **Teensy 4.1** flashed with [Dirtywave M8 Headless Firmware](https://github.com/Dirtywave/M8HeadlessFirmware).
+- **Knulli USB Mode set to Off** before using USB Audio: on the Brick, set **Device Settings → USB Mode → Off** so Knulli's built-in USB gadget does not conflict with USB Audio.
+
+### Port Wiring
+
+| TrimUI Brick Port | Connect |
 |---|---|
-| `launcher/M8 Launcher.sh` | `ports/M8 Launcher.sh` |
-| `launcher/m8launcher.py` | `ports/m8launcher/m8launcher.py` |
-| `launcher/M8 + Phone Audio.sh` | `ports/M8 + Phone Audio.sh` |
-| `launcher/m8c/m8c.aarch64` | `ports/m8launcher/m8c/m8c.aarch64` |
-| `launcher/m8c/conf/m8c/config.ini` | `ports/m8launcher/m8c/conf/m8c/config.ini` (installed only when missing) |
-| `usb-audio/USB Audio *.sh` | `tools/USB Audio *.sh` |
-| `usb-audio/modules/*` | `tools/usb-audio/*` |
-| `launcher/shot_test.py` | not deployed (Mac render check) |
+| **Top USB-C** (Host) | Teensy 4.1 (M8 Headless) via USB-C to micro-USB data cable/adapter (or USB hub) |
+| **Bottom USB-C** (OTG) | Phone, iPad, or computer (for `USB → M8` sampling or `M8 → USB` recording) |
 
-- `M8 Launcher.sh` runs `m8launcher.py` (Python and SDL2, using PortMaster's pysdl2). Exit code 10 starts m8c
-  through `M8 + Phone Audio.sh`, then the launcher comes back.
-- m8c is bundled (the build from the PortMaster m8c port, Nov 2024), so the separate m8c port is not needed.
-  PortMaster itself is still needed (pysdl2, controller setup).
-- `USB Audio *.sh` set up the Brick's USB-C port as a USB audio device (UAC2 gadget), using the kernel modules
-  in `usb-audio/modules/`. Every run logs to `roms/tools/usb-audio-log.txt` on the Brick.
-  Local change: the board check also accepts `sun50iw10`, because this Knulli build reports the chip name.
+## Installation
 
-## Sampling USB audio on the headless M8
+### Option 1: Release ZIP (Easiest — Windows, macOS, Linux)
 
-With **USB → M8** on, the phone's audio reaches the M8 (`M8 + Phone Audio.sh` loops the gadget input into the M8's
-USB audio input at 100%). On the headless M8, the sampler handles it like this:
+1. Download **`m8-headless-trimui.zip`** from the [Releases](../../releases) page.
+2. Access your Brick's `SHARE` partition:
+   - **SD card:** Insert the Knulli SD card into your computer and open the `SHARE` partition.
+   - **Over Wi-Fi (SMB):** Connect to `\\KNULLI\share` (Windows) or `smb://<brick-ip>/share` as Guest (macOS Finder → Go → Connect to Server).
+3. Extract the `roms/` folder from the ZIP into the root of `SHARE`, merging with the existing `roms/ports/` and `roms/tools/` folders.
+   - *Upgrading?* Skip overwriting `roms/ports/m8launcher/m8c/conf/m8c/config.ini` if you customized your button mapping.
+4. Eject/unmount the SD card or SMB share.
+5. On the Brick, press **Start → Game Settings → Update Gamelists**.
+6. Launch **Ports → M8 Launcher**.
 
-- **SRC: LINE IN** — use this. The USB audio arrives as line in (the headless M8 has no physical line input):
-  the meter moves and it records only the phone.
-- **SRC: USB** monitors it (you hear it), but shows no levels and records nothing.
-- **SRC: ALL** also records it, but together with any M8 playback.
+### Option 2: Install Script (macOS / Linux)
 
-Also turn the phone's volume up: the phone sets the level it sends.
-
-## Sampling Bluetooth audio from a phone
-
-1. Pair once: run **Tools → BT Pair Phone** (90 s window, the Brick shows up as `sun50iw10` / `M8-Brick`), then
-   pick it on the phone. The phone is trusted and reconnects later by itself.
-2. On the phone, pick the Brick as the audio output (iPhone: Control Center → audio output).
-3. Start the M8 from the launcher and play on the phone. While m8c runs, the wrapper moves every Bluetooth phone
-   stream (`bluez_input.*`) onto the M8's USB input; the phone opens a new stream on each play/resume, so it checks
-   every 2 s. Sample it with **SRC: LINE IN**, like USB.
-4. When m8c exits, the stream goes back to the Brick speaker.
-
-`Tools → BT Audio Status` writes a read-only report to `roms/tools/bt-audio-log.txt`.
-
-## Deploy
-
-Mount the Brick's SMB share at `/Volumes/share` (Finder: `smb://<brick-ip>/share`, as guest), then:
+Clone the repository, mount the Brick's SMB share (or SD card), and run `./install.sh`:
 
 ```sh
-./deploy.sh
+git clone https://github.com/oskar-szulc/m8-headless-trimui.git
+cd m8-headless-trimui
+./install.sh
 ```
 
-The launcher shows up in Ports after Start → Game Settings → Update Gamelists.
+`install.sh` auto-detects common mount points (`/Volumes/share`, `/Volumes/SHARE`, `/run/media/$USER/SHARE`, `/media/$USER/SHARE`) or accepts an explicit path:
 
-## Render check on a Mac
+```sh
+./install.sh /path/to/SHARE
+```
 
-Renders the launcher off-screen against an empty fake root and saves screenshots (frames 40, 44 and 80) to `shots/`:
+It skips unchanged files, preserves any existing `m8c` `config.ini`, and writes files in a way that avoids macOS SMB metadata issues. If a binary (`.ko` or `m8c.aarch64`) was updated over macOS SMB, unmount the share before launching on the Brick so Knulli doesn't report `Text file busy`.
+
+Finally, on the Brick, press **Start → Game Settings → Update Gamelists** and launch **Ports → M8 Launcher**.
+
+## Usage
+
+### M8 Launcher
+
+| Button | Action |
+|---|---|
+| **D-Pad Up / Down** | Switch between `USB audio` and `Start M8` |
+| **D-Pad Left / Right** | Cycle USB audio mode (`Off`, `USB → M8`, `M8 → USB`) |
+| **A** | Apply selected USB audio mode, or start M8 |
+| **Start** | Start M8 immediately |
+| **B** | Quit launcher |
+
+The status card at the top updates live for both the **M8** (`connected`, `connected, no audio`, `connected, no screen`, `not connected`) and the **USB** port (`off`, `connected`, `not connected`, `power only (charger?)`).
+
+### Default `m8c` Controls
+
+| TrimUI Brick | M8 |
+|---|---|
+| **D-Pad** | Up / Down / Left / Right |
+| **B** | Shift |
+| **A** | Play |
+| **Y** | Option |
+| **X** | Edit |
+| **Menu** | Quit (returns to M8 Launcher) |
+
+You can customize the button layout in `/userdata/roms/ports/m8launcher/m8c/conf/m8c/config.ini`.
+
+### Sampling USB Audio on the M8 (`USB → M8`)
+
+1. In **M8 Launcher**, set USB audio to **USB → M8** and press **A**.
+2. Plug your phone, iPad, or computer into the Brick's **bottom USB-C port** and turn up the source device's volume (it controls the level sent to the M8).
+3. Select **Start M8**.
+4. In the M8 sampler, pick the recording source:
+   - **`SRC: LINE IN`** — **Use this.** On headless M8, USB audio arrives as Line In: the level meter moves and it records only the external device.
+   - **`SRC: USB`** — Monitors the signal so you can hear it, but shows no levels and records nothing.
+   - **`SRC: ALL`** — Records the external device together with any M8 playback.
+
+### Recording M8 Audio over USB (`M8 → USB`)
+
+1. In **M8 Launcher**, set USB audio to **M8 → USB** and press **A**.
+2. Plug your phone or computer into the Brick's **bottom USB-C port** and select the Brick's USB audio device as your input in your recording app.
+3. Select **Start M8**. The Brick speaker continues playing while audio is sent over USB.
+
+### Sampling Bluetooth Audio from a Phone
+
+1. **Pair once:** On the Brick, run **Tools → BT Pair Phone**. This opens a 90-second pairing window (the Brick appears as `M8-Brick` / `sun50iw10`). Select it on your phone — it is automatically trusted and reconnects on its own next time.
+2. On your phone, select the Brick as the audio output (e.g., iOS Control Center → audio output).
+3. Start the M8 from **M8 Launcher** and play audio on your phone. While `m8c` runs, the wrapper moves every Bluetooth phone stream (`bluez_input.*`) onto the M8's USB input (checking every 2 seconds so pausing/resuming is picked up automatically).
+4. Sample on the M8 with **`SRC: LINE IN`**, just like USB.
+5. When `m8c` exits, Bluetooth audio automatically moves back to the Brick speaker.
+
+## Configuration & Troubleshooting
+
+### USB Audio Settings
+
+Edit `/userdata/roms/tools/usb-audio/settings.txt` on the Brick to tune USB audio behavior:
+
+- `rate=48000` — Sample rate (`48000`, `96000`, or `44100`).
+- `gain=100` — Output gain percent (`100`–`150`) for `M8 → USB` if recordings are quiet.
+- `in_sync=adaptive` — `adaptive` (default) or `async` UAC2 capture endpoint.
+- `debug=0` — Set to `1` for verbose 40-second diagnostic capture during USB Audio ON.
+
+### Diagnostic Tools & Logs
+
+Built-in read-only tools under Knulli's **Tools** menu:
+
+- **USB Audio Status** → writes a full status report and verdict to `roms/tools/usb-audio-log.txt`
+- **USB Port Status** → snapshots UDC, OTG role, and USB power supply to `roms/tools/usb-audio-log.txt`
+- **BT Audio Status** → writes Bluetooth / PipeWire status to `roms/tools/bt-audio-log.txt`
+
+Log files on the Brick (`/userdata/roms/...`):
+
+| Log | Contents |
+|---|---|
+| `roms/ports/m8launcher/log.txt` | M8 Launcher UI errors |
+| `roms/ports/m8launcher/m8c/log.txt` | `m8c` output |
+| `roms/tools/usb-audio-log.txt` | USB audio tools, `M8 + Phone Audio.sh` wrapper, and Bluetooth stream routing |
+| `roms/tools/bt-audio-log.txt` | Bluetooth pairing and `BT Audio Status` reports |
+
+### Common Issues
+
+- **"Knulli USB Mode is ... Set USB Mode to Off"**: Disable Knulli's USB Mode under **Device Settings → USB Mode** before switching USB Audio on.
+- **"Text file busy" after installing over macOS SMB**: Unmount the SMB share on your Mac (`diskutil unmount /Volumes/share`) before launching on the Brick.
+- **No sound / silent recording when sampling**: Turn up your phone's volume and make sure the M8 sampler is set to **`SRC: LINE IN`**.
+- **USB Audio refuses to load**: Check `roms/tools/usb-audio-log.txt` to verify your Knulli kernel is `4.9.191`.
+
+## Repository Layout
+
+| Repository | On the Brick (`/userdata/roms/...`) |
+|---|---|
+| `launcher/M8 Launcher.sh` | `ports/M8 Launcher.sh` |
+| `launcher/M8 + Phone Audio.sh` | `ports/M8 + Phone Audio.sh` |
+| `launcher/m8launcher.py` | `ports/m8launcher/m8launcher.py` |
+| `launcher/m8c/m8c.aarch64` | `ports/m8launcher/m8c/m8c.aarch64` |
+| `launcher/m8c/conf/m8c/config.ini` | `ports/m8launcher/m8c/conf/m8c/config.ini` (installed only when missing) |
+| `usb-audio/*.sh` | `tools/*.sh` |
+| `usb-audio/modules/*` | `tools/usb-audio/*` |
+| `bluetooth/*.sh` | `tools/*.sh` |
+| `install.sh` / `deploy.sh` | Host installer (macOS / Linux) |
+| `scripts/package.sh` | Builds the drag-and-drop `dist/m8-headless-trimui.zip` archive |
+| `launcher/shot_test.py` | Offscreen macOS render check (not deployed) |
+
+## Development
+
+### Render check on macOS
+
+Renders `m8launcher.py` offscreen against an empty fake root and saves frames 40, 44, and 80 to `shots/`:
 
 ```sh
 mkdir -p shots fakeroot
 SDL_VIDEODRIVER=dummy BRICK_ROOT=$PWD/fakeroot M8L_FONT=/path/to/DejaVuSans.ttf \
   uv run --no-project --with pysdl2 --with pysdl2-dll python launcher/shot_test.py launcher shots
 ```
+
+### Building a release ZIP
+
+```sh
+./scripts/package.sh
+```
+
+Outputs `dist/m8-headless-trimui.zip`.
+
+## Credits & License
+
+- Launcher, wrapper, Bluetooth tools, and install scripts are licensed under the [MIT License](LICENSE).
+- Bundles [`m8c`](https://github.com/laamaa/m8c) by laamaa (MIT License; `aarch64` build from the PortMaster `m8c` port).
+- Bundles Linux UAC2 USB audio gadget kernel modules (`usb_f_uac2*.ko`, GPL-2.0) built for the TrimUI Brick `4.9.191` kernel.
+- Built for [Knulli](https://knulli.org/) and [PortMaster](https://portmaster.games/).
