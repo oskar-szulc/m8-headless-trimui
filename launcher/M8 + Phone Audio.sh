@@ -57,6 +57,7 @@ cd "$GAMEDIR"
 export XDG_DATA_HOME="$CONFDIR"
 export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
 
+[ -x "$GAMEDIR/m8c.${DEVICE_ARCH}" ] || chmod +x "$GAMEDIR/m8c.${DEVICE_ARCH}" 2>/dev/null || true
 pm_platform_helper "$GAMEDIR/m8c.${DEVICE_ARCH}"
 
 # No insmod here (Eric's script loaded cdc-acm / snd-usb-audio modules built for kernel 4.9.170; they fail or are already loaded on 4.9.191).

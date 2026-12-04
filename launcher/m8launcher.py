@@ -23,7 +23,25 @@ TOOLS = R + "/userdata/roms/tools"
 LOG = TOOLS + "/usb-audio-log.txt"
 STATE = TOOLS + "/usb-audio-state.txt"
 GADGET = R + "/sys/kernel/config/usb_gadget/brickaudio"
-FONT = os.environ.get("M8L_FONT", R + "/userdata/system/.local/share/PortMaster/pylibs/resources/DejaVuSans.ttf")
+def find_font():
+    env = os.environ.get("M8L_FONT")
+    if env:
+        return env
+    candidates = [
+        R + "/userdata/system/.local/share/PortMaster/pylibs/resources/DejaVuSans.ttf",
+        R + "/userdata/roms/ports/PortMaster/pylibs/resources/DejaVuSans.ttf",
+        R + "/roms/ports/PortMaster/pylibs/resources/DejaVuSans.ttf",
+        R + "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        R + "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+        R + "/usr/share/fonts/TTF/DejaVuSans.ttf",
+    ]
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
+    return candidates[0]
+
+
+FONT = find_font()
 START_M8 = 10
 LAST_MODE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "last-mode.txt")
 
@@ -35,6 +53,7 @@ MODE_HELP = {
     "out": "The USB device gets the M8's audio. The Brick speaker keeps playing.",
 }
 TOOL_ON = {"in": "USB Audio IN ON", "out": "USB Audio OUT ON"}
+TOOL_OFF = "USB Audio IN OFF"
 
 TEXT = (236, 236, 240)
 DIM = (128, 128, 142)
@@ -139,7 +158,7 @@ class Worker:
     def _run(self, mode):
         try:
             if read(STATE):
-                self._tool("IN OFF")  # IN OFF undoes whichever direction is on
+                self._tool(TOOL_OFF)  # IN OFF undoes whichever direction is on
             if mode == "off":
                 return
             # success needs no message (the status row and the green option show it); only failures speak
