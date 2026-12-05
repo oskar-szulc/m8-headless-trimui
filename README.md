@@ -36,9 +36,19 @@ cd m8-headless-trimui
 ## Sampling & Recording
 
 - **USB → M8 (sample from phone/computer):** Select `USB → M8` in the launcher (`A`), plug the source into the **bottom USB-C** port with volume turned up, and start M8. In the M8 sampler use **`SRC: LINE IN`** (`SRC: USB` only monitors; `SRC: ALL` mixes with M8 playback).
-- **M8 → USB (record M8 to phone/computer):** Select `M8 → USB` (`A`), plug into the **bottom USB-C** port, and pick the Brick USB audio input in your recording app. The Brick speaker stays active.
+- **M8 → USB (record M8 to phone/computer):** Select `M8 → USB` (`A`), plug into the **bottom USB-C** port, and pick the Brick USB audio input in your recording app.
 - **Bluetooth phone → M8:** Run **Tools → BT Pair Phone** once (90 s window, shows as `M8-Brick` / `sun50iw10`, auto-trusted), select it as your phone's audio output, and start M8. Phone audio routes into the M8 (`SRC: LINE IN`) while `m8c` runs and returns to the Brick speaker on exit.
-- **MIDI:** Any attached ALSA MIDI devices connect bidirectionally to the M8 when `m8c` starts.
+- **MIDI:** Any attached ALSA MIDI devices (via a USB hub on the top port) connect bidirectionally to the M8 when `m8c` starts.
+
+### Routing & Limitations
+
+- **USB-C audio is one direction at a time:** `USB → M8` and `M8 → USB` are mutually exclusive (separate single-direction UAC2 gadget modules on the bottom USB-C port). Switching modes in the launcher automatically disables the previous one.
+- **Bluetooth works alongside either USB mode:**
+  - `Bluetooth → M8` + `USB → M8`: both mix into the M8's `SRC: LINE IN`.
+  - `Bluetooth → M8` + `M8 → USB`: sample from a phone over Bluetooth while recording the M8 over USB-C.
+- **Monitoring output:** M8 playback always routes to Knulli's default sink (Brick speaker or 3.5 mm headphones). `M8 → USB` taps that output's monitor, so local playback continues while recording over USB.
+- **Brick mic:** Never routed to the M8.
+- **Bottom USB-C & charging:** Knulli's **USB Mode** must be **Off** while USB audio is used. A plain wall charger on the bottom port shows `power only (charger?)` and won't trigger the USB audio feed.
 
 ## Troubleshooting
 
