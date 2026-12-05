@@ -49,8 +49,8 @@ MODES = ["off", "in", "out"]
 MODE_NAME = {"off": "Off", "in": "USB → M8", "out": "M8 → USB"}
 MODE_HELP = {
     "off": "",
-    "in": "Audio from the USB device plays into the M8.",
-    "out": "The USB device gets the M8's audio. The Brick speaker keeps playing.",
+    "in": "Sample USB device into M8 (SRC: LINE IN)",
+    "out": "Send M8 audio out over USB",
 }
 TOOL_ON = {"in": "USB Audio IN ON", "out": "USB Audio OUT ON"}
 TOOL_OFF = "USB Audio IN OFF"
@@ -97,27 +97,27 @@ def m8_status():
     audio = any("M8" in line for line in read(R + "/proc/asound/cards").splitlines())
     serial = bool(glob.glob(R + "/dev/ttyACM*"))
     if audio and serial:
-        return GREEN, "connected"
+        return GREEN, "Connected"
     if serial:
-        return AMBER, "connected, no audio"
+        return AMBER, "No audio"
     if audio:
-        return AMBER, "connected, no screen"
-    return RED, "not connected"
+        return AMBER, "No serial"
+    return RED, "Not connected"
 
 
 def phone_status(mode):
     if mode == "off":
-        return DIM, "off"
+        return DIM, "Off"
     # The UDC state stays "configured" after unplugging on this kernel; port power (VBUS from the host) does not.
     if not usb_plugged():
-        return AMBER, "not connected"
+        return AMBER, "Not connected"
     states = [read(p) for p in glob.glob(R + "/sys/class/udc/*/state")]
     st = next((s for s in states if s), "unknown")
     if st == "configured":
-        return GREEN, "connected"
+        return GREEN, "Connected"
     if st == "not attached":
-        return AMBER, "power only (charger?)"
-    return AMBER, "USB link: %s" % st
+        return AMBER, "Power only"
+    return AMBER, st.capitalize()
 
 
 # ---------------- background USB Audio tool runner ----------------
@@ -133,7 +133,7 @@ class Worker:
         if self.busy:
             return
         self.busy, self.started, self.result = True, time.time(), None  # a new try clears the old error
-        self.label = "Switching to %s" % MODE_NAME[mode]
+        self.label = "Setting %s" % MODE_NAME[mode]
         try:
             with open(LAST_MODE, "w") as f:
                 f.write(mode)
@@ -168,9 +168,9 @@ class Worker:
                 return
             why = [l[3:] for l in out.splitlines() if l.startswith("!! ")][:2]
             if res and "other direction is active" in res[-1]:
-                why = ["the other direction is still on"]
-            self.result = (RED, "Couldn't switch USB audio: %s" % (
-                " / ".join(why) if why else "see roms/tools/usb-audio-log.txt"))
+                why = ["other mode active"]
+            self.result = (RED, "USB audio error: %s" % (
+                " / ".join(why) if why else "check usb-audio-log.txt"))
         finally:
             self.busy = False
 
@@ -512,7 +512,7 @@ def main():
         disabled = 110 if worker.busy else 255
         ty = top + (row_h - txt.h) / 2
         current = MODES[sel] == mode
-        txt.draw("USB audio", pad, ty, TEXT)
+        txt.draw("USB Audio", pad, ty, TEXT)
         # option selector: round arrow buttons at fixed spots (they don't move with the name's width);
         # the pressed side bumps outward briefly
         ox = pad + W // 4
@@ -527,7 +527,7 @@ def main():
         opt_col = (GREEN if mode == "off" or phc == GREEN else AMBER) if current else TEXT
         txt.draw(MODE_NAME[MODES[sel]], ox + btn + slot / 2 + opt_x, ty, opt_col, opt_a, align="center")
         if not current and not worker.busy:
-            small.draw("press A to apply", W - pad, ty + (txt.h - small.h) / 2, AMBER, opt_a, align="right")
+            small.draw("A to apply", W - pad, ty + (txt.h - small.h) / 2, AMBER, opt_a, align="right")
         txt.draw("Start M8", pad, ty + row_h, TEXT, disabled)
         small.draw(MODE_HELP[MODES[sel]], pad, top + row_h * 2 + gap / 2, DIM, opt_a, wrap=W - pad * 2)
 
