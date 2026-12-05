@@ -23,6 +23,7 @@ TOOLS = R + "/userdata/roms/tools"
 LOG = TOOLS + "/usb-audio-log.txt"
 STATE = TOOLS + "/usb-audio-state.txt"
 GADGET = R + "/sys/kernel/config/usb_gadget/brickaudio"
+PULSE_SOCK = R + "/var/run/pulse/native"
 def find_font():
     env = os.environ.get("M8L_FONT")
     if env:
@@ -120,6 +121,88 @@ def phone_status(mode):
     return AMBER, st.capitalize()
 
 
+def _pactl(*args):
+    if R:
+        fake = {"cards": "bt-cards.txt", "sink-inputs": "bt-inputs.txt"}.get(args[-1])
+        return read(R + "/var/run/pulse/" + fake, 32000) if fake else ""
+    if not os.path.exists(PULSE_SOCK):
+        return ""
+    try:
+        r = subprocess.run(["pactl", "-s", "unix:" + PULSE_SOCK, *args],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                           timeout=1.5, text=True, errors="replace")
+        return r.stdout[:32000] if r.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def _trim(text, limit=24):
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
+def bt_status():
+    """Status of incoming Bluetooth phone audio (A2DP source -> Brick sink) for M8 sampling."""
+    bt_states = []
+    for p in glob.glob(R + "/sys/class/rfkill/rfkill*"):
+        if read(p + "/type") == "bluetooth":
+            bt_states.append(read(p + "/state"))
+    if bt_states and all(s == "0" for s in bt_states):
+        return DIM, "Off"
+
+    cards_out = _pactl("list", "cards")
+    if not cards_out:
+        return DIM, "Not connected"
+
+    ready, idle = None, None
+    name, desc, profile = "", "", ""
+
+    def finish():
+        nonlocal ready, idle
+        if not name.startswith("bluez_card."):
+            return
+        label = _trim(desc or "Connected")
+        if "audio-gateway" in profile:
+            ready = ready or label
+        elif profile == "off":
+            idle = idle or label
+
+    for line in cards_out.splitlines():
+        s = line.strip()
+        if s.startswith("Card #"):
+            finish()
+            name, desc, profile = "", "", ""
+        elif s.startswith("Name:"):
+            name = s.split(":", 1)[1].strip()
+        elif s.startswith("Active Profile:"):
+            profile = s.split(":", 1)[1].strip()
+        elif s.startswith("device.description = ") or (not desc and s.startswith("device.alias = ")):
+            v = s.split("=", 1)[1].strip()
+            if len(v) >= 2 and v[0] == '"' and v[-1] == '"':
+                desc = v[1:-1]
+    finish()
+
+    if ready:
+        inputs_out = _pactl("list", "sink-inputs")
+        playing = False
+        corked, is_bt = True, False
+        for line in inputs_out.splitlines():
+            s = line.strip()
+            if s.startswith("Sink Input #"):
+                if is_bt and not corked:
+                    playing = True
+                corked, is_bt = True, False
+            elif s.startswith("Corked:"):
+                corked = s.split(":", 1)[1].strip().lower() != "no"
+            elif 'node.name = "bluez_input.' in s:
+                is_bt = True
+        if is_bt and not corked:
+            playing = True
+        return GREEN, ("%s · playing" % ready) if playing else ready
+    if idle:
+        return AMBER, "%s (no audio)" % idle
+    return DIM, "Not connected"
+
+
 # ---------------- background USB Audio tool runner ----------------
 
 class Worker:
@@ -179,20 +262,25 @@ class Poller:
     """Status checks in a background thread, so file reads never stall a frame. kick() refreshes now."""
 
     def __init__(self):
+        self._bt = bt_status()
+        self._bt_at = time.monotonic()
         self.status = self._read()
         self._wake = threading.Event()
         threading.Thread(target=self._loop, daemon=True).start()
 
-    @staticmethod
-    def _read():
+    def _read(self, force_bt=False):
         mode = active_mode()
-        return mode, m8_status(), phone_status(mode)
+        now = time.monotonic()
+        if force_bt or now - self._bt_at >= 1.5:
+            self._bt = bt_status()
+            self._bt_at = now
+        return mode, m8_status(), phone_status(mode), self._bt
 
     def _loop(self):
         while True:
-            self._wake.wait(0.5)
+            kicked = self._wake.wait(0.5)
             self._wake.clear()
-            self.status = self._read()
+            self.status = self._read(force_bt=kicked)
 
     def kick(self):
         self._wake.set()
@@ -357,7 +445,7 @@ def main():
     gap = H // 40
     radius = H // 40
     label_w = W // 6
-    card_h = int(txt.h * 2 + gap * 2.5)  # status card: M8 + Phone rows
+    card_h = int(txt.h * 3 + gap * 3.0)  # status card: M8 + USB + BT rows
     row_h = txt.h + gap
     menu_h = row_h * 2 + small.h * 2 + gap * 2
     dot_r = int(txt.h * 0.2)
@@ -390,7 +478,7 @@ def main():
         y += title.h + gap
         rrect(ren, pad / 2, y, W - pad, card_h, radius, CARD)
         ry = y + gap
-        for label in ("M8", "USB"):
+        for label in ("M8", "USB", "BT"):
             txt.draw(label, pad + txt.h * 0.75, ry, DIM)
             ry += txt.h + gap / 2
         y += card_h + gap
@@ -410,7 +498,7 @@ def main():
 
     # animated state
     st = poller.status
-    dot = {"m8": st[1][0], "phone": st[2][0]}
+    dot = {"m8": st[1][0], "phone": st[2][0], "bt": st[3][0]}
     pill_y = None
     opt_x, opt_a = 0.0, 255.0
     nudge = {-1: 0.0, 1: 0.0}  # arrow bump, per side
@@ -453,7 +541,7 @@ def main():
                 acts.append(a)
             got = sdl2.SDL_PollEvent(ctypes.byref(ev))
 
-        mode, (m8c, m8t), (phc, pht) = poller.status
+        mode, (m8c, m8t), (phc, pht), (btc, btt) = poller.status
         for act in acts:
             if closing is not None:
                 break
@@ -477,7 +565,7 @@ def main():
         was_busy = worker.busy
 
         # ---- animate ----
-        targets = {"m8": m8c, "phone": phc}
+        targets = {"m8": m8c, "phone": phc, "bt": btc}
         for k in dot:
             dot[k] = ease_col(dot[k], targets[k], dt)
         opt_x = ease(opt_x, 0.0, dt, 16)
@@ -498,7 +586,7 @@ def main():
 
         y = pad * 0.8 + title.h + gap
         ry = y + gap
-        for key, value in (("m8", m8t), ("phone", pht)):
+        for key, value in (("m8", m8t), ("phone", pht), ("bt", btt)):
             shapes.draw(pad + txt.h * 0.25 - dot_r, ry + txt.h / 2 - dot_r, dot_r * 2, dot_r * 2, dot_r, dot[key])
             txt.draw(value, pad + label_w, ry, DIM if targets[key] == DIM else TEXT)
             ry += txt.h + gap / 2
