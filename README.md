@@ -2,6 +2,10 @@
 
 Run **Dirtywave M8 Headless** (`m8c`) on a **TrimUI Brick** running **Knulli**, with a dedicated launcher UI and **phone / computer audio sampling and recording** over **USB-C** and **Bluetooth**.
 
+<p align="center">
+  <img src="docs/launcher-screenshot.png" alt="M8 Launcher running on TrimUI Brick showing M8 connected, USB connected, and USB → M8 mode active" width="512">
+</p>
+
 ## Features
 
 - **M8 Launcher UI (`Ports → M8 Launcher`)**: Shows live connection status for the M8 (Teensy) and the Brick's USB-C port, switches USB audio modes in the background without freezing the screen, remembers your last USB audio mode across reboots, and returns to the launcher when you exit `m8c`.
