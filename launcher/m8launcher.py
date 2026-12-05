@@ -106,18 +106,46 @@ def m8_status():
     return RED, "Not connected"
 
 
+def battery_info():
+    """Returns (capacity_int_or_None, status_str) from the battery power_supply."""
+    for d in glob.glob(R + "/sys/class/power_supply/*"):
+        if read(d + "/type").lower() == "battery" or "battery" in os.path.basename(d).lower():
+            cap_s = read(d + "/capacity")
+            cap = int(cap_s) if cap_s.isdigit() else None
+            return cap, read(d + "/status")
+    return None, ""
+
+
+def battery_status():
+    cap, st = battery_info()
+    if cap is None:
+        return None, ""
+    if st.lower() == "charging":
+        return GREEN, "%d%% · charging" % cap
+    if cap <= 15:
+        return RED, "%d%%" % cap
+    if cap <= 30:
+        return AMBER, "%d%%" % cap
+    return DIM, "%d%%" % cap
+
+
 def phone_status(mode):
+    plugged = usb_plugged()
+    _, bst = battery_info()
+    charging = bst.lower() == "charging"
     if mode == "off":
-        return DIM, "Off"
+        if not plugged:
+            return DIM, "Off"
+        return DIM, "Off · charging" if charging else "Off · power"
     # The UDC state stays "configured" after unplugging on this kernel; port power (VBUS from the host) does not.
-    if not usb_plugged():
+    if not plugged:
         return AMBER, "Not connected"
     states = [read(p) for p in glob.glob(R + "/sys/class/udc/*/state")]
     st = next((s for s in states if s), "unknown")
     if st == "configured":
-        return GREEN, "Connected"
+        return GREEN, "Connected · charging" if charging else "Connected"
     if st == "not attached":
-        return AMBER, "Power only"
+        return AMBER, "Charging (no data)" if charging else "Power only"
     return AMBER, st.capitalize()
 
 
@@ -274,7 +302,7 @@ class Poller:
         if force_bt or now - self._bt_at >= 1.5:
             self._bt = bt_status()
             self._bt_at = now
-        return mode, m8_status(), phone_status(mode), self._bt
+        return mode, m8_status(), phone_status(mode), self._bt, battery_status()
 
     def _loop(self):
         while True:
@@ -541,7 +569,7 @@ def main():
                 acts.append(a)
             got = sdl2.SDL_PollEvent(ctypes.byref(ev))
 
-        mode, (m8c, m8t), (phc, pht), (btc, btt) = poller.status
+        mode, (m8c, m8t), (phc, pht), (btc, btt), (batc, batt) = poller.status
         for act in acts:
             if closing is not None:
                 break
@@ -583,6 +611,9 @@ def main():
 
         # ---- draw ----
         sdl2.SDL_RenderCopy(ren, bg, None, None)
+
+        if batt:
+            small.draw(batt, W - pad, pad * 0.8 + (title.h - small.h) / 2, batc, align="right")
 
         y = pad * 0.8 + title.h + gap
         ry = y + gap

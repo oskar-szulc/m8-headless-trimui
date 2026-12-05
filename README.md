@@ -48,7 +48,7 @@ cd m8-headless-trimui
   - `Bluetooth → M8` + `M8 → USB`: sample from a phone over Bluetooth while recording the M8 over USB-C.
 - **Monitoring output:** M8 playback always routes to Knulli's default sink (Brick speaker or 3.5 mm headphones). `M8 → USB` taps that output's monitor, so local playback continues while recording over USB.
 - **Brick mic:** Never routed to the M8.
-- **Bottom USB-C & charging:** Knulli's **USB Mode** must be **Off** while USB audio is used. A plain wall charger on the bottom port shows `Power only` and won't trigger the USB audio feed.
+- **Bottom USB-C & charging:** Knulli's **USB Mode** must be **Off** while USB audio is used. A plain wall charger on the bottom port shows `Charging (no data)` / `Power only` and won't trigger the USB audio feed.
 
 ## Troubleshooting
 
