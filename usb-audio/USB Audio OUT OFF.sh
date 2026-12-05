@@ -232,11 +232,17 @@ if [ "$1" = "--worker" ]; then
     # ---------------- ON steps ----------------
     BOARD=""
     find_board() {
-        local m
+        local m c u=no
         m=$(cat "$R/boot/boot/knulli.board" 2>/dev/null | head -c 100)
         [ -z "$m" ] && m=$(tr -d '\000' < "$R/sys/firmware/devicetree/base/model" 2>/dev/null | head -c 100)
-        case "$m" in *[Bb]rick*|sun50iw10) BOARD=trimui-brick ;; *) BOARD="" ;; esac
-        say "board string '$m' -> '$BOARD'"
+        c=$(tr '\000' ' ' < "$R/sys/firmware/devicetree/base/compatible" 2>/dev/null | head -c 200)
+        [ -r "$USBC/usb_device" ] && u=yes
+        if [ "$u" = yes ]; then
+            BOARD=trimui-brick
+        else
+            case "$c $m" in *allwinner,a133*|*sun50iw10*|*[Bb]rick*) BOARD=trimui-brick ;; *) BOARD="" ;; esac
+        fi
+        say "board model='$m' compatible='$c' usbc0=$u -> '$BOARD'"
     }
     s_check() {
         failhook check && return 1
