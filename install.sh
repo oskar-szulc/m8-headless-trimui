@@ -71,6 +71,7 @@ put "launcher/M8 Launcher.sh"      "$ROMS/ports/M8 Launcher.sh"
 put "launcher/M8 + Phone Audio.sh" "$ROMS/ports/M8 + Phone Audio.sh"
 put "launcher/m8launcher.py"       "$ROMS/ports/m8launcher/m8launcher.py"
 put "launcher/m8c/m8c.aarch64"     "$ROMS/ports/m8launcher/m8c/m8c.aarch64"
+put "launcher/m8c/4.9.191/cdc-acm.ko" "$ROMS/ports/m8launcher/m8c/4.9.191/cdc-acm.ko"
 
 # Preserve existing m8c config so custom button mappings made on the Brick are kept.
 CFG="$ROMS/ports/m8launcher/m8c/conf/m8c/config.ini"

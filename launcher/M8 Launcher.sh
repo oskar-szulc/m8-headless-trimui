@@ -15,6 +15,16 @@ get_controls
 PORTS=/userdata/roms/ports
 APPDIR="$PORTS/m8launcher"
 
+# Knulli's 4.9.191 kernel lacks CONFIG_USB_ACM; load cdc-acm so /dev/ttyACM* appears before the UI checks status.
+if [ ! -d /sys/module/cdc_acm ]; then
+    KREL="$(uname -r 2>/dev/null)"
+    if [ -f "$APPDIR/m8c/$KREL/cdc-acm.ko" ]; then
+        insmod "$APPDIR/m8c/$KREL/cdc-acm.ko" 2>/dev/null || true
+    else
+        modprobe cdc-acm 2>/dev/null || true
+    fi
+fi
+
 export PYTHONPATH="$controlfolder/exlibs" PYSDL2_DLL_PATH=/usr/lib
 [ -z "$M8L_FONT" ] && [ -f "$controlfolder/pylibs/resources/DejaVuSans.ttf" ] \
     && export M8L_FONT="$controlfolder/pylibs/resources/DejaVuSans.ttf"

@@ -60,7 +60,16 @@ export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
 [ -x "$GAMEDIR/m8c.${DEVICE_ARCH}" ] || chmod +x "$GAMEDIR/m8c.${DEVICE_ARCH}" 2>/dev/null || true
 pm_platform_helper "$GAMEDIR/m8c.${DEVICE_ARCH}"
 
-# No insmod here (Eric's script loaded cdc-acm / snd-usb-audio modules built for kernel 4.9.170; they fail or are already loaded on 4.9.191).
+# Load cdc-acm if not already built-in/loaded (Knulli's 4.9.191 kernel lacks CONFIG_USB_ACM; needed for /dev/ttyACM*).
+# snd-usb-audio is built into 4.9.191 and binds automatically.
+if [ ! -d "$R/sys/module/cdc_acm" ]; then
+    KREL="$(uname -r 2>/dev/null)"
+    if [ -f "$GAMEDIR/$KREL/cdc-acm.ko" ]; then
+        insmod "$GAMEDIR/$KREL/cdc-acm.ko" 2>/dev/null && wlog "loaded $KREL/cdc-acm.ko" || wlog "insmod $KREL/cdc-acm.ko failed"
+    else
+        modprobe cdc-acm 2>/dev/null || true
+    fi
+fi
 
 
 # ---- speaker check (round 15, read-only, log only, never changes routing) ----

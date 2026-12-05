@@ -14,7 +14,7 @@ Run **Dirtywave M8 Headless** (`m8c`) on a **TrimUI Brick** running **Knulli**, 
 ## Requirements
 
 - **TrimUI Brick** running **Knulli** (Linux kernel `4.9.191`).
-  > **Kernel note:** The bundled UAC2 kernel modules (`usb_f_uac2*.ko`) are compiled for kernel `4.9.191`. If your Knulli build uses a different kernel, `m8c` and **Bluetooth sampling** still work, while the USB-C audio gadget tools will refuse to load the mismatched modules.
+  > **Kernel note:** The bundled kernel modules (`cdc-acm.ko` for the M8 serial display and `usb_f_uac2*.ko` for USB-C audio) are compiled for kernel `4.9.191`. If your Knulli build uses a different kernel, check `roms/tools/usb-audio-log.txt` or `dmesg`.
 - **PortMaster** installed on Knulli (provides `pysdl2`, controller mappings, and `DejaVuSans.ttf`).
 - **Teensy 4.1** flashed with [Dirtywave M8 Headless Firmware](https://github.com/Dirtywave/M8HeadlessFirmware).
 - **Knulli USB Mode set to Off** before using USB Audio: on the Brick, set **Device Settings → USB Mode → Off** so Knulli's built-in USB gadget does not conflict with USB Audio.
@@ -144,6 +144,7 @@ Log files on the Brick (`/userdata/roms/...`):
 - **"Knulli USB Mode is ... Set USB Mode to Off"**: Disable Knulli's USB Mode under **Device Settings → USB Mode** before switching USB Audio on.
 - **"Text file busy" after installing over macOS SMB**: Unmount the SMB share on your Mac (`diskutil unmount /Volumes/share`) before launching on the Brick.
 - **No sound / silent recording when sampling**: Turn up your phone's volume and make sure the M8 sampler is set to **`SRC: LINE IN`**.
+- **"connected, no screen" in M8 Launcher**: The Brick sees the M8's USB audio device, but `/dev/ttyACM0` (USB serial) is missing. Make sure `roms/ports/m8launcher/m8c/4.9.191/cdc-acm.ko` is installed and that your Knulli kernel is `4.9.191` (`M8 Launcher.sh` loads it automatically on launch).
 - **USB Audio refuses to load**: Check `roms/tools/usb-audio-log.txt` to verify your Knulli kernel is `4.9.191`.
 
 ## Repository Layout
@@ -154,6 +155,7 @@ Log files on the Brick (`/userdata/roms/...`):
 | `launcher/M8 + Phone Audio.sh` | `ports/M8 + Phone Audio.sh` |
 | `launcher/m8launcher.py` | `ports/m8launcher/m8launcher.py` |
 | `launcher/m8c/m8c.aarch64` | `ports/m8launcher/m8c/m8c.aarch64` |
+| `launcher/m8c/4.9.191/cdc-acm.ko` | `ports/m8launcher/m8c/4.9.191/cdc-acm.ko` |
 | `launcher/m8c/conf/m8c/config.ini` | `ports/m8launcher/m8c/conf/m8c/config.ini` (installed only when missing) |
 | `usb-audio/*.sh` | `tools/*.sh` |
 | `usb-audio/modules/*` | `tools/usb-audio/*` |
@@ -186,5 +188,5 @@ Outputs `dist/m8-headless-trimui.zip`.
 
 - Launcher, wrapper, Bluetooth tools, and install scripts are licensed under the [MIT License](LICENSE).
 - Bundles [`m8c`](https://github.com/laamaa/m8c) by laamaa (MIT License; `aarch64` build from the PortMaster `m8c` port).
-- Bundles Linux UAC2 USB audio gadget kernel modules (`usb_f_uac2*.ko`, GPL-2.0) built for the TrimUI Brick `4.9.191` kernel.
+- Bundles Linux kernel modules compiled for the TrimUI Brick `4.9.191` kernel (GPL-2.0): `cdc-acm.ko` (USB CDC-ACM serial driver for the M8 display, from the PortMaster `m8c` port) and `usb_f_uac2*.ko` (UAC2 USB audio gadget drivers).
 - Built for [Knulli](https://knulli.org/) and [PortMaster](https://portmaster.games/).
