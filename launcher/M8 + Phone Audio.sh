@@ -258,12 +258,80 @@ if [ -n "$GSRC" ]; then
         # ONLY the gadget goes to the M8 sink. The Brick mic and every other source are left alone.
         # The gadget is NOT linked into the PipeWire graph: a host that is attached but silent (a laptop used as a
         # charger) gives the gadget no clock, and as a graph node it stalled the M8 sink and everything on it
-        # (Bluetooth too). Instead a plain pipe reads the gadget PCM and plays into the M8 sink as an ordinary
-        # stream; if the host sends nothing, only this stream starves. pw-loopback is the fallback without pacat.
-        # The feed runs while a host is attached (UDC "configured"), started/stopped by this watcher.
+        # (Bluetooth too). Instead a small relay reads the gadget PCM and opens pacat on the M8 sink ONLY while
+        # non-silent USB audio is actually arriving, closing pacat after ~2 s of digital silence or ALSA timeout
+        # so an idle USB host never churns the M8 PipeWire sink (or disturbs Bluetooth sampling).
         RATE=$(sed -n 's/^rate=//p' "$TOOLS/usb-audio/settings.txt" 2>/dev/null | head -n1 | tr -cd '0-9'); RATE=${RATE:-48000}
         FEEDTAG="m8-usb-feed"
         feed_stop() { pkill -f "client-name=$FEEDTAG" 2>/dev/null; pkill -f "arecord -q -D hw:CARD=UAC2Gadget" 2>/dev/null; }
+        usb_relay() {
+            exec python3 - "$PULSE" "$MS" "$RATE" "$FEEDTAG" <<'PY'
+import os, signal, subprocess, sys, time
+pulse, sink, rate, tag = sys.argv[1:5]
+idle_limit = int(rate) * 4 * 2  # ~2 s of stereo S16_LE digital silence
+ar = pa = None
+
+def close_pa():
+    global pa
+    if pa is not None:
+        try:
+            pa.stdin.close()
+        except OSError:
+            pass
+        try:
+            pa.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            pa.terminate()
+            pa.wait()
+        pa = None
+
+def stop(*_):
+    if ar is not None and ar.poll() is None:
+        ar.terminate()
+    close_pa()
+    sys.exit(0)
+
+signal.signal(signal.SIGTERM, stop)
+signal.signal(signal.SIGINT, stop)
+
+while True:
+    ar = subprocess.Popen(
+        ["arecord", "-q", "-D", "hw:CARD=UAC2Gadget,DEV=0", "-f", "S16_LE", "-r", rate, "-c", "2", "-t", "raw"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    fd = ar.stdout.fileno()
+    silent = 0
+    try:
+        while True:
+            chunk = os.read(fd, 4096)
+            if not chunk:
+                break
+            if chunk.strip(b"\x00"):
+                silent = 0
+                if pa is None or pa.poll() is not None:
+                    pa = subprocess.Popen(
+                        ["pacat", "-s", pulse, "--playback", "--raw", "--device=" + sink,
+                         "--format=s16le", "--rate=" + rate, "--channels=2",
+                         "--latency-msec=60", "--client-name=" + tag],
+                        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, bufsize=0)
+            elif pa is None:
+                continue
+            else:
+                silent += len(chunk)
+                if silent >= idle_limit:
+                    close_pa()
+                    continue
+            try:
+                pa.stdin.write(chunk)
+            except BrokenPipeError:
+                close_pa()
+    finally:
+        if ar.poll() is None:
+            ar.terminate()
+        ar.wait()
+        close_pa()
+    time.sleep(0.5)
+PY
+        }
         (
             fp=""
             trap 'feed_stop; [ -n "$fp" ] && kill "$fp" 2>/dev/null; exit 0' TERM INT EXIT
@@ -272,7 +340,10 @@ if [ -n "$GSRC" ]; then
                 # the UDC state stays "configured" after unplugging; no port power (VBUS) = no host
                 grep -qx 1 "$R"/sys/class/power_supply/*usb*/online 2>/dev/null || st="no port power"
                 if [ "$st" = configured ] && { [ -z "$fp" ] || ! kill -0 "$fp" 2>/dev/null; }; then
-                    if command -v pacat >/dev/null 2>&1; then
+                    if command -v pacat >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+                        usb_relay & fp=$!
+                        wlog "USB host attached: on-demand feed watcher started (pid $fp, ${RATE} Hz -> $MS)"
+                    elif command -v pacat >/dev/null 2>&1; then
                         ( arecord -q -D hw:CARD=UAC2Gadget,DEV=0 -f S16_LE -r "$RATE" -c 2 -t raw 2>/dev/null \
                           | pacat -s "$PULSE" --playback --raw --device="$MS" --format=s16le --rate="$RATE" \
                                   --channels=2 --latency-msec=60 --client-name="$FEEDTAG" ) & fp=$!
